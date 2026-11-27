@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AskGogo | Calendar approval demo</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { font-family: system-ui, sans-serif; color: #122a2b; background: #f0f5f2; }
+  body { margin: 0; padding: 24px; }
+  main { max-width: 760px; margin: 40px auto; }
+  h1 { letter-spacing: -.05em; font-size: clamp(2rem, 6vw, 3.5rem); margin: 12px 0; }
+  p { line-height: 1.55; }
+  .brand { font-weight: 750; color: #08786d; }
+  section, form { background: white; border: 1px solid #c7ddd5; border-radius: 18px; padding: 26px; margin-top: 20px; }
+  label { display: block; margin: 16px 0 8px; font-weight: 650; }
+  textarea, select, button { font: inherit; border-radius: 8px; }
+  textarea, select { display: block; width: 100%; padding: 12px; border: 1px solid #617d76; background: white; }
+  button { padding: 10px 14px; margin: 12px 8px 0 0; color: white; background: #006e62; border: 1px solid #006e62; cursor: pointer; }
+  button.secondary { color: #122a2b; background: white; }
+  button:disabled { opacity: .45; cursor: default; }
+  :focus-visible { outline: 3px solid #996435; outline-offset: 2px; }
+  dt { font-weight: 650; } dd { margin: 0 0 10px; }
+  #outcome { min-height: 1.6em; font-weight: 650; }
+</style>
+<main>
+  <div class="brand">AskGogo</div>
+  <h1>Calendar approval demo</h1>
+  <p>Preview an exact calendar change, approve it, and check what the calendar recorded. This demo uses an in-memory calendar and synthetic data.</p>
+  <form id="request-form">
+    <label for="request">Calendar request</label>
+    <textarea id="request" rows="2" required>Schedule Design review on 2026-12-03 at 10:00 for 30 minutes</textarea>
+    <label for="provider">Simulated provider response</label>
+    <select id="provider">
+      <option value="normal">Read-back matches the request</option>
+      <option value="unavailable">Read-back is unavailable</option>
+      <option value="mismatch">Read-back differs from the request</option>
+    </select>
+    <button type="submit">Preview change</button>
+  </form>
+  <section id="review" hidden aria-labelledby="review-label">
+    <h2 id="review-label">Review before writing</h2>
+    <dl>
+      <dt>Event</dt><dd id="event"></dd>
+      <dt>Start</dt><dd id="start"></dd>
+      <dt>Duration</dt><dd id="duration"></dd>
+    </dl>
+    <button type="button" id="approve">Approve calendar write</button>
+    <button type="button" id="reject" class="secondary">Reject</button>
+  </section>
+  <p id="outcome" role="status"></p>
+</main>
+<script type="module">
+  import { propose, makeCalendar, complete } from './calendar.mjs';
+
+  const request = document.querySelector('#request');
+  const provider = document.querySelector('#provider');
+  const review = document.querySelector('#review');
+  const outcome = document.querySelector('#outcome');
+  const approve = document.querySelector('#approve');
+  const reject = document.querySelector('#reject');
+  let pending;
+
+  document.querySelector('#request-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    try {
+      pending = { proposal: propose(request.value), calendar: makeCalendar(provider.value) };
+    } catch (error) {
+      pending = undefined;
+      review.hidden = true;
+      outcome.textContent = error.message;
+      return;
+    }
+    const { proposal } = pending;
+    document.querySelector('#event').textContent = proposal.title;
+    document.querySelector('#start').textContent = `${proposal.date} at ${proposal.time} IST`;
+    document.querySelector('#duration').textContent = `${proposal.minutes} minutes`;
+    review.hidden = false;
+    approve.disabled = false;
+    reject.disabled = false;
+    outcome.textContent = 'Awaiting your decision. Calendar writes: 0.';
+  });
+
+  function decide(decision) {
+    if (!pending) return;
+    const { proposal, calendar } = pending;
+    pending = undefined;
+    approve.disabled = true;
+    reject.disabled = true;
+    const result = complete(proposal, decision, calendar);
+    const messages = {
+      verified: `Verified. The simulated calendar contains ${proposal.title}.`,
+      rejected: 'Rejected. The calendar was not changed.',
+      unverified: 'Write attempted. The calendar result could not be verified.',
+    };
+    outcome.textContent = `${messages[result.status]} Calendar writes: ${calendar.writes}.`;
+  }
+
+  approve.addEventListener('click', () => decide('approve'));
+  reject.addEventListener('click', () => decide('reject'));
+</script>
+</html>
